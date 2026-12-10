@@ -178,6 +178,24 @@ export type CoverageResult = {
   byHome: { label: string; accepted: number }[]
   byLighting: { label: string; accepted: number }[]
   byObject: { label: string; accepted: number }[]
+  scorecard: OperatorScorecard
+}
+
+export type ScoreArea = 'productivity' | 'quality' | 'adherence' | 'attendance'
+
+export type OperatorScorecard = {
+  floors: Record<ScoreArea, number>
+  team: { productivity: number; quality: number; adherence: number; attendance: number; operators: number; flagged: number }
+  operators: {
+    name: string
+    paidHours: number
+    productivity: number
+    productivityVsTeam: number
+    quality: number
+    adherence: number | null
+    attendance: number | null
+    flags: ScoreArea[]
+  }[]
 }
 
 export type IncidentsResult = {

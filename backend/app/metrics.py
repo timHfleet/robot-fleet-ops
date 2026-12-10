@@ -383,6 +383,52 @@ def coverage(conn: sqlite3.Connection, p: Params) -> dict:
         "byHome": dist("environment_home"),
         "byLighting": dist("lighting"),
         "byObject": dist("object_category"),
+        "scorecard": _scorecard(conn, sd),
+    }
+
+
+# Thresholds for flagging an operator on the Coverage scorecard.
+SCORECARD_FLOORS = {"productivity": 0.8, "quality": 0.82, "adherence": 0.85, "attendance": 0.92}
+
+
+def _scorecard(conn: sqlite3.Connection, sd: str) -> dict:
+    """Per-operator productivity, quality, task adherence and attendance (active operators only)."""
+    active = [r for r in _shared(conn, sd).values() if not r["exit_date"] and r["paid_hours"] > 0]
+    team_hours = sum(r["paid_hours"] for r in active)
+    team_prod = _div(sum(r["accepted"] for r in active), team_hours)
+    out = []
+    for r in active:
+        prod = _div(r["accepted"], r["paid_hours"])
+        row = {
+            "name": r["name"],
+            "paidHours": r["paid_hours"],
+            "productivity": prod,
+            "productivityVsTeam": _div(prod, team_prod),
+            "quality": _div(r["accepted"], r["reviewed"]),
+            "adherence": _div(r["passed"], r["audited"]) if r["audited"] else None,
+            "attendance": _div(r["present"], r["scheduled"]) if r["scheduled"] else None,
+        }
+        flags = []
+        if row["productivityVsTeam"] < SCORECARD_FLOORS["productivity"]:
+            flags.append("productivity")
+        for k in ("quality", "adherence", "attendance"):
+            if row[k] is not None and row[k] < SCORECARD_FLOORS[k]:
+                flags.append(k)
+        row["flags"] = flags
+        out.append(row)
+    out.sort(key=lambda x: (-len(x["flags"]), x["name"]))
+    tot = lambda k: sum(r[k] for r in active)
+    return {
+        "floors": SCORECARD_FLOORS,
+        "team": {
+            "productivity": team_prod,
+            "quality": _div(tot("accepted"), tot("reviewed")),
+            "adherence": _div(tot("passed"), tot("audited")),
+            "attendance": _div(tot("present"), tot("scheduled")),
+            "operators": len(out),
+            "flagged": sum(1 for r in out if r["flags"]),
+        },
+        "operators": out,
     }
 
 
